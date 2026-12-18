@@ -50,3 +50,5 @@ The CPU implementation and score tables support inspection of the main compariso
 ### Source resources
 
 Identifiers refer to [UniProt](https://www.uniprot.org/), [AlphaFold DB](https://alphafold.ebi.ac.uk/), [PDB](https://www.rcsb.org/), [BioLiP](https://zhanggroup.org/BioLiP/) and PocketWatch. Consult the original providers for structures and experimental annotations. The archived tables support reanalysis of the reported outcomes, not re-creation of the upstream databases. The repository includes no complete benchmark structures or label sets. The two case-study complexes are [3GP6](https://www.rcsb.org/structure/3GP6) and [7M96](https://www.rcsb.org/structure/7M96).
+
+The files `times39.csv`, `cold39.csv`, `gpu39.csv` and `parity39.csv` repeat their 38 counterparts on the released source including input validation. They cover the same input chains, not a new evaluation cohort. GPU elapsed time excludes file output only in the gpu tables.

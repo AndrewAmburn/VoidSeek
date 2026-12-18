@@ -93,7 +93,7 @@ When using multiple processes in Python, call the iterator inside an `if __name_
 | P2Rank 2.5.1, 1 thread | 44.78 s | 4.60 |
 | P2Rank 2.5.1, 6 threads | 17.34 s | 11.88 |
 
-Three fresh launches each on Xeon Platinum 8462Y+ hosts. Includes file I/O, graph construction and startup. P2Rank used AlphaFold mode without visualizations. Output formats differ. Timings describe the benchmark implementation before additional file validation. With PyTorch loaded and output writing excluded, H100 median elapsed time was 4.14 s. CPU is a good first choice for small workloads. See [CPU timings](data/times38.csv), [GPU timings](data/cold38.csv) and [backend agreement](data/parity38.csv).
+Three fresh launches each on Xeon Platinum 8462Y+ hosts. Includes file I/O, graph construction and startup. P2Rank used AlphaFold mode without visualizations. Output formats differ. Timings describe the benchmark implementation before additional file validation. With PyTorch loaded and output writing excluded, H100 median elapsed time was 4.14 s. We repeated all configurations with the public parser checks enabled. Median times were 22.81 s on one CPU, 6.79 s with six workers and 6.97 s with six workers plus an H100. P2Rank took 44.21 and 16.85 s. The repeat confirmed every top-32 ranking across backends. CPU is a good first choice for small workloads. See [CPU timings](data/times38.csv), [GPU timings](data/cold38.csv) and [backend agreement](data/parity38.csv).
 
 ## Architecture and evidence
 
