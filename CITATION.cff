@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite this software if you use VoidSeek."
+title: "VoidSeek: Learning protein representations from negative space"
+authors:
+  - family-names: Amburn
+    given-names: Jason Andrew
+repository-code: "https://github.com/AndrewAmburn/VoidSeek"
+version: 0.1.0
+license: MIT
+type: software

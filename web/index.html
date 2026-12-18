@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>VoidSeek · Structure explorer</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 48 46" aria-hidden="true">
+          <g
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          >
+            <path d="M3 6h42L24 42z" />
+            <path d="M3 6l21 11L45 6M24 42V17" />
+          </g>
+          <circle
+            cx="24"
+            cy="17"
+            r="5"
+            fill="#070c15"
+            stroke="currentColor"
+            stroke-width="2"
+          /></svg
+        >Void<span>Seek</span>
+      </div>
+      <div class="subtitle">Structure explorer</div>
+      <div class="status"><i></i> Local inference</div>
+    </header>
+    <main>
+      <section class="workspace">
+        <div class="bar">
+          <div>
+            <small id="source">VALIDATION EXAMPLE</small>
+            <h1 id="protein">Q7WY78</h1>
+            <div id="meta">Preparing the structure…</div>
+          </div>
+          <div id="views" class="switch">
+            <button data-view="both" aria-pressed="true">Both</button
+            ><button data-view="residue">Residues</button
+            ><button data-view="void">Tokens</button>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas
+            id="scene"
+            tabindex="0"
+            aria-label="Rotate protein with arrow keys or drag. Zoom with plus or minus. Home to reset."
+          ></canvas>
+          <div class="legend">
+            <span>Chain</span><span>Tokens</span><span>Top 32</span
+            ><span>Centers</span>
+          </div>
+          <div id="coords"></div>
+          <div class="control">
+            <button
+              id="turn"
+              aria-label="Toggle rotation"
+              title="Rotate continuously"
+              aria-pressed="false"
+            >
+              ↻</button
+            ><button id="in" aria-label="Zoom in">+</button
+            ><button id="out" aria-label="Zoom out">−</button
+            ><button id="reset">Reset</button>
+          </div>
+          <div id="hover" hidden></div>
+          <div id="busy" role="status">Calculating scores…</div>
+        </div>
+        <div class="foot">
+          <span>Drag to rotate · Scroll to zoom · Select a residue</span
+          ><button id="clear">Clear selection</button>
+        </div>
+      </section>
+      <aside>
+        <div class="input">
+          <div class="row">
+            <b>Input structure</b><button id="demo">Load example</button>
+          </div>
+          <label for="origin">Source for next file</label>
+          <select id="origin">
+            <option value="predicted">AlphaFold · pLDDT in B factors</option>
+            <option value="experimental">
+              Experimental · fixed confidence
+            </option>
+          </select>
+          <button id="drop">
+            <svg
+              width="21"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path d="M12 16V3M6 9l6-6 6 6M3 15v6h18v-6" /></svg
+            >Drop PDB or browse
+          </button>
+          <input hidden type="file" id="file" accept=".pdb" />
+          <details>
+            <summary>One prepared chain · up to 5 MB</summary>
+            Use a heavy-atom PDB file, residues numbered 1–N, with 40–2,500
+            residues. Remove alternate conformers and insertion codes. HETATM
+            records are ignored. The experimental setting replaces B factors
+            with 90.
+          </details>
+          <p id="error" role="alert" hidden></p>
+        </div>
+        <div class="output">
+          <div class="row">
+            <b>Predictions</b><button id="save">↓ CSV</button>
+          </div>
+          <div id="tabs" class="switch">
+            <button data-tab="contacts" aria-pressed="true">Contacts</button
+            ><button data-tab="centers">Centers</button
+            ><button data-tab="tokens">Tokens</button>
+          </div>
+          <div id="caption"></div>
+          <div id="list"></div>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      VoidSeek &nbsp; / &nbsp; Structure-only ensemble
+      <span>All files stay on this computer.</span>
+    </footer>
+  </body>
+</html>
