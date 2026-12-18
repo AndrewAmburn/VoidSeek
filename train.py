@@ -1,4 +1,4 @@
-"""Fit a structure-only VoidSeek ensemble on prepared, labeled chains.
+"""Fit a structure-only Voidseek ensemble on prepared, labeled chains.
 
 See TRAINING.md for the input schema. This reference implementation keeps the
 graphs in host memory and moves only a disjoint batch onto the selected device.
@@ -18,7 +18,7 @@ from scipy.spatial import cKDTree
 import torch
 
 from accelerated import pack
-from network import VoidSeek, objective
+from network import Voidseek, objective
 from voidseek import PLACEMENTS, uses_static_return, featurize
 
 
@@ -153,7 +153,7 @@ def validate(net, validation, stats, device, size):
 def fit(train, validation, cfg, stats, seed):
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
-    net = VoidSeek(static=uses_static_return(cfg.model), sender=cfg.sender).to(cfg.device)
+    net = Voidseek(static=uses_static_return(cfg.model), sender=cfg.sender).to(cfg.device)
     optimizer = torch.optim.AdamW(net.parameters(), lr=0.0015, weight_decay=0.02)
     steps = cfg.epochs * math.ceil(len(train) / cfg.batch_size)
     decay = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=0.00008)

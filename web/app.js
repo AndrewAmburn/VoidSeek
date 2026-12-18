@@ -469,7 +469,7 @@ async function run(file, chain, fileSource) {
       method: "POST",
       headers: {
         "Content-Type": "text/plain",
-        "X-VoidSeek": "local",
+        "X-Voidseek": "local",
         "X-Source": source,
         ...(chain ? { "X-Chain": chain } : {}),
       },

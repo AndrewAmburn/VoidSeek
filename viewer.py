@@ -1,4 +1,4 @@
-"""Local VoidSeek explorer. Uploaded structures stay in memory on this machine."""
+"""Local Voidseek explorer. Uploaded structures stay in memory on this machine."""
 
 import argparse
 import json
@@ -95,7 +95,7 @@ class Viewer(BaseHTTPRequestHandler):
         self.send(200, (ROOT / name).read_bytes(), kind)
 
     def do_POST(self):
-        if not self.trusted() or self.headers.get("X-VoidSeek") != "local":
+        if not self.trusted() or self.headers.get("X-Voidseek") != "local":
             return self.send(403, {"error": "Only local requests are allowed."})
         if self.path not in ("/predict", "/demo", "/import"):
             return self.send(404, {"error": "Unknown analysis"})
@@ -159,7 +159,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with create_server(args.port) as srv:
         url = "http://127.0.0.1:" + str(srv.server_port) + "/"
-        print("VoidSeek is running at", url, "  (Ctrl+C to stop)", flush=True)
+        print("Voidseek is running at", url, "  (Ctrl+C to stop)", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         try:

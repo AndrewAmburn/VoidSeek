@@ -1,4 +1,4 @@
-"""Trainable PyTorch definition of the structure-only VoidSeek network.
+"""Trainable PyTorch definition of the structure-only Voidseek network.
 
 The compact NumPy and packed PyTorch inference backends use this state-dict
 layout. All graph indices except the feature channels index the packed batch.
@@ -53,7 +53,7 @@ class GeometricAttention(nn.Module):
         return features, moments[:, :, :8]
 
 
-class VoidSeek(nn.Module):
+class Voidseek(nn.Module):
     """Residue and cavity states with a contact head and equivariant site votes.
 
     static=True only changes the information returned to the residue nodes.
@@ -133,6 +133,10 @@ class VoidSeek(nn.Module):
         move = (torch.cat([basis, context], 2) @ vote[:, 3:, None]).squeeze(2)
         move = move * (6.0 / move.norm(dim=1, keepdim=True).clamp_min(6))
         return contacts, vote[:, :3], move
+
+
+# Retain the original class name for existing imports and serialized models.
+VoidSeek = Voidseek
 
 
 def objective(target, outputs, *, contact_only=False):

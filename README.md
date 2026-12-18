@@ -1,6 +1,6 @@
-# VoidSeek
+# Voidseek
 
-**Rank potential small-molecule contacts on a protein structure.** VoidSeek learns from both the protein and the gaps between its atoms. It takes a prepared protein chain and returns a score for each residue, the sampled points in nearby cavities and up to three candidate binding-site centers. It needs no ligand, known pocket, sequence alignment or external inference service.
+**Rank potential small-molecule contacts on a protein structure.** Voidseek learns from both the protein and the gaps between its atoms. It takes a prepared protein chain and returns a score for each residue, the sampled points in nearby cavities and up to three candidate binding-site centers. It needs no ligand, known pocket, sequence alignment or external inference service.
 
 ![Two views of the same section of TagT. Diamonds show positions sampled in the gaps on the left. Heavy atoms are shown on the right.](docs/negative-space.png)
 
@@ -11,8 +11,8 @@ The release includes the four-fit structure-only ensemble, eight control ensembl
 Use Python 3.12 in a clean environment. On Windows use the Python launcher and activate `.venv\Scripts\activate` instead. The weights are included as NumPy arrays.
 
 ```bash
-git clone https://github.com/AndrewAmburn/VoidSeek.git
-cd VoidSeek
+git clone https://github.com/AndrewAmburn/Voidseek.git
+cd Voidseek
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -104,11 +104,11 @@ Start with CPU workers for small jobs. If a GPU is available, try batches of eig
 
 | Configuration | 32 chains | 256 chains | 2,048 chains | Chains/s at 2,048 |
 | --- | ---: | ---: | ---: | ---: |
-| VoidSeek, 1 CPU worker | 5.14 | 41.51 | 334.16 | 6.13 |
+| Voidseek, 1 CPU worker | 5.14 | 41.51 | 334.16 | 6.13 |
 | P2Rank, 1 CPU thread | 12.59 | 80.23 | 617.47 | 3.32 |
-| VoidSeek, 6 CPU workers | 2.14 | 12.64 | 90.28 | 22.68 |
+| Voidseek, 6 CPU workers | 2.14 | 12.64 | 90.28 | 22.68 |
 | P2Rank, 6 CPU threads | 6.97 | 27.34 | 177.64 | 11.53 |
-| VoidSeek, 6 CPU workers + H100 | 4.41 | 10.77 | 60.45 | 33.88 |
+| Voidseek, 6 CPU workers + H100 | 4.41 | 10.77 | 60.45 | 33.88 |
 
 The jobs used Xeon Platinum 8462Y+ processors. P2Rank 2.5.1 ran in AlphaFold mode without visualizations. Nested subsets of training files were selected by accession hash. No labels were used. The separate CPU and GPU jobs selected the same top 32 residues on all 2,048 inputs. On Q08638 only, two residues tied on CPU and swapped ranks 31 and 32 on GPU. See [raw and summarized timings](DATA.md#scaling-and-device-checks) for details and benchmark commands.
 

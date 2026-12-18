@@ -19,7 +19,7 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 if HAS_TORCH:
     import torch
     import train
-    from network import VoidSeek, objective
+    from network import Voidseek, objective
     from accelerated import pack
 
 
@@ -68,6 +68,11 @@ def fixture(directory):
 
 @unittest.skipUnless(HAS_TORCH, "requires PyTorch")
 class Training(unittest.TestCase):
+    def test_legacy_model_import(self):
+        from network import VoidSeek
+
+        self.assertIs(VoidSeek, Voidseek)
+
     def setUp(self):
         torch.set_num_threads(1)
         self.tmp = tempfile.TemporaryDirectory()
@@ -102,7 +107,7 @@ class Training(unittest.TestCase):
         for mode in voidseek.PLACEMENTS:
             predictor = voidseek.Predictor(mode)
             graph, _ = voidseek.featurize(RAW, mode)
-            state = VoidSeek(static=voidseek.uses_static_return(mode)).eval()
+            state = Voidseek(static=voidseek.uses_static_return(mode)).eval()
             self.assertEqual(sum(p.numel() for p in state.parameters()), 76345)
             stats = {k: torch.as_tensor(v) for k, v in predictor.stats.items()}
             packed = pack([graph], "cpu", stats)
@@ -118,7 +123,7 @@ class Training(unittest.TestCase):
             np.testing.assert_allclose(voidseek.select(graph.q, h), centers, atol=1e-4, rtol=0)
 
     def test_loss_mask_scale_and_gradient(self):
-        net = VoidSeek().eval()
+        net = Voidseek().eval()
         items = self.examples
         g, t = train.batch(items, self.stats, "cpu")
         out = net(g)
@@ -173,7 +178,7 @@ class Training(unittest.TestCase):
         )
         examples, _ = train.load_splits(self.manifest, "updated", True)
         graph, t = train.batch(examples, self.stats, "cpu")
-        net = VoidSeek()
+        net = Voidseek()
         loss = objective(t, net(graph), contact_only=True)
         loss.backward()
         self.assertTrue(all(p.grad is None for p in net.vote.parameters()))
@@ -191,7 +196,7 @@ class Training(unittest.TestCase):
         scores = []
         for route in ("edge", "packing", "initial", "full"):
             torch.manual_seed(47)
-            net = VoidSeek(sender=route).eval()
+            net = Voidseek(sender=route).eval()
             hook = net.outward.register_forward_pre_hook(
                 lambda module, x: direct.append(x[0].detach().clone())
             )
@@ -209,7 +214,7 @@ class Training(unittest.TestCase):
         for y in scores[:-1]:
             self.assertFalse(torch.equal(y, scores[-1]))
         with self.assertRaises(ValueError):
-            VoidSeek(sender="unknown")
+            Voidseek(sender="unknown")
 
     def test_alternative_sender_has_no_deployment_filename(self):
         cfg = SimpleNamespace(

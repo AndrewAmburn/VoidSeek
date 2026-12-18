@@ -1,4 +1,4 @@
-"""VoidSeek. Rank contacts and predict centers for one prepared protein chain.
+"""Voidseek. Rank contacts and predict centers for one prepared protein chain.
 
 No reference ligand or site is read. Coordinates and the outputs use angstroms.
 See the accompanying README for preprocessing assumptions and model limits.

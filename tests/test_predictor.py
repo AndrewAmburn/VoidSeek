@@ -110,7 +110,7 @@ class Interface(unittest.TestCase):
         cls.t.join()
 
     def post(self, route, body, **extra):
-        headers = {"X-VoidSeek": "local", "Content-Type": "text/plain", **extra}
+        headers = {"X-Voidseek": "local", "Content-Type": "text/plain", **extra}
         req = Request(self.root + route, data=body, headers=headers)
         with urlopen(req, timeout=20) as res:
             return json.load(res)
