@@ -29,11 +29,7 @@ def save(fig, k):
 
 
 X = Path("data")
-Y = {
-    (r["panel"], r["arch"], r["metric"]): r
-    for r in csv.DictReader(open(X / "factorial_summary.csv"))
-}
-from matplotlib.lines import Line2D
+
 
 plt.rcParams.update(
     {
@@ -78,38 +74,6 @@ def axes(a, xlim, ylim, ticks):
     a.grid(axis="x", color="#DCE3E8", lw=0.6)
 
 
-def key(fig, x, y, c, m, t):
-    fig.add_artist(
-        Line2D([x], [y], lw=0, c=c, marker=m, ms=6, transform=fig.transFigure)
-    )
-    fig.text(x + 0.02, y, t, size=9, va="center")
-
-
-fig = plt.figure(figsize=(7.15, 3.65))
-key(fig, 0.178, 0.938, green, "o", "Structure only")
-key(fig, 0.474, 0.938, blue, "s", "With ESM-2 and P2Rank")
-for j, (k, t) in enumerate(
-    [
-        ("feedback_cavity", "A   Updating cavity tokens"),
-        ("placement_updated", "B   Changing token positions"),
-    ]
-):
-    left = 0.16 + 0.425 * j
-    ax = fig.add_axes([left, 0.162, 0.304, 0.604])
-    axes(ax, (-0.03, 0.135), (-0.53, 2.53), [0, 0.05, 0.10])
-    fig.text(left - 0.013, 0.82, t, weight="bold", size=9.35)
-    ax.set_xlabel("Difference in contact AP", labelpad=5)
-    ax.set_yticks([2, 1, 0])
-    ax.set_yticklabels(["Original", "BioLiP", "PocketWatch"] if not j else [])
-    for y, p in enumerate(["full", "BioLiP", "PocketWatch"]):
-        for h, c, m, delta in [
-            ("compact", green, "o", 0.137),
-            ("context", blue, "s", -0.137),
-        ]:
-            dot(ax, Y[p, h, k], 2 - y + delta, c, m)
-    for y in [0.5, 1.5]:
-        ax.axhline(y, lw=0.65, color="#DDE5EA")
-save(fig, "2")
 K = {r["key"]: r for r in csv.DictReader(open(X / "state_comparisons.csv"))}
 L = {r["metric"]: r for r in csv.DictReader(open(X / "atom_summary.csv"))}
 cl = list(csv.DictReader(open(X / "clark32.csv")))

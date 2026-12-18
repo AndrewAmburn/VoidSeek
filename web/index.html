@@ -57,7 +57,12 @@
             <span>Chain</span><span>Tokens</span><span>Top 32</span
             ><span>Centers</span>
           </div>
-          <div id="coords"></div>
+          <div id="coords" aria-live="polite"></div>
+          <div id="wallKey" hidden>
+            <strong id="wallName"></strong>
+            <span>Carbon</span><span>Nitrogen</span><span>Oxygen</span
+            ><span>Sulfur</span>
+          </div>
           <div class="control">
             <button
               id="turn"
@@ -74,8 +79,13 @@
           <div id="busy" role="status">Calculating scores…</div>
         </div>
         <div class="foot">
-          <span>Drag to rotate · Scroll to zoom · Select a residue</span
-          ><button id="clear">Clear selection</button>
+          <span id="hint"
+            >Drag to rotate · Scroll to zoom · Pick a token to inspect its
+            wall</span
+          ><button id="inspect" hidden>Inspect wall</button>
+          <button id="examplePath" hidden>Trace Figure 1 →</button>
+          <button id="edges" hidden>Neighbors</button>
+          <button id="clear" aria-label="Clear selection" hidden>Clear</button>
         </div>
       </section>
       <aside>
@@ -105,12 +115,20 @@
           </button>
           <input hidden type="file" id="file" accept=".pdb" />
           <details>
-            <summary>One prepared chain · up to 5 MB</summary>
-            Use a heavy-atom PDB file, residues numbered 1–N, with 40–2,500
-            residues. Remove alternate conformers and insertion codes. HETATM
-            records are ignored. The experimental setting replaces B factors
-            with 90.
+            <summary>One chain at a time · up to 5 MB</summary>
+            Select one continuous chain with 40–2,500 residues. PDB residue
+            numbers are preserved. Resolve alternate locations before loading.
+            HETATM records and other chains are excluded. Experimental
+            structures use a fixed confidence of 90.
           </details>
+          <div hidden id="picker">
+            <label id="pickLabel" for="chain">Choose a chain</label>
+            <div class="row">
+              <select id="chain"></select>
+              <button id="applyChain">Analyze</button>
+              <button id="cancelChain">Cancel</button>
+            </div>
+          </div>
           <p id="error" role="alert" hidden></p>
         </div>
         <div class="output">
@@ -122,13 +140,34 @@
             ><button data-tab="centers">Centers</button
             ><button data-tab="tokens">Tokens</button>
           </div>
+          <div id="compareRow">
+            <label><input id="compare" type="checkbox" /> Compare ranks</label>
+            <span id="agreement"></span>
+          </div>
           <div id="caption"></div>
           <div id="list"></div>
         </div>
       </aside>
     </main>
+    <dialog id="neighbors" aria-labelledby="graphName">
+      <div class="row">
+        <small>ATTENTION NEIGHBORHOODS</small>
+        <form method="dialog"><button aria-label="Close neighborhoods">Close ×</button></form>
+      </div>
+      <h2 id="graphName"></h2>
+      <div class="bridge" id="bridge" hidden>
+        <span>Val160</span> → <strong>Token 56</strong> → <span>Ile272</span>
+      </div>
+      <p id="graphNote"></p>
+      <div class="edges">
+        <section><h3 id="leftTitle"></h3><div id="leftItems"></div></section>
+        <section><h3 id="rightTitle"></h3><div id="rightItems"></div></section>
+      </div>
+      <p>Choose a neighbor to locate it on the structure. Distances run from
+      token to Cα. Arrows indicate graph direction, not the strength or sign of an effect.</p>
+    </dialog>
     <footer>
-      VoidSeek &nbsp; / &nbsp; Structure-only ensemble
+      VoidSeek &nbsp; / &nbsp; Structure-only · Uncalibrated scores
       <span>All files stay on this computer.</span>
     </footer>
   </body>

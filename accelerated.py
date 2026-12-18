@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 import torch.nn.functional as F
-from voidseek import Predictor, select
+from voidseek import uses_static_return, Predictor, select
 
 
 def pack(graphs, device, stats):
@@ -43,9 +43,7 @@ def predict_one(state, d, static):
 
     def mlp(k, x):
         z = linear(k + ".0", x)
-        z = F.layer_norm(
-            z, (z.shape[-1],), state[k + ".1.weight"], state[k + ".1.bias"]
-        )
+        z = F.layer_norm(z, (z.shape[-1],), state[k + ".1.weight"], state[k + ".1.bias"])
         return linear(k + ".4", F.silu(z))
 
     def message(k, source, neighbors, dx, side=None, weight=None):
@@ -110,7 +108,7 @@ class TorchEnsemble:
 
         self.models = [convert(m) for m in net.nets]
         self.stats = convert(net.stats)
-        self.static = mode == "static"
+        self.static = uses_static_return(mode)
 
     @torch.inference_mode()
     def forward(self, items):

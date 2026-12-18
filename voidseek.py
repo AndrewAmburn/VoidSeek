@@ -13,15 +13,50 @@ from scipy.special import expit
 from scipy.special import softmax
 
 
+# Key names also identify the checkpoint files. Explicit lookup prevents
+# assigning the contact head a wall encoding from a different placement.
+PLACEMENTS = {
+    "updated": "cavity",
+    "static": "cavity",
+    "outward": "outward",
+    **{f"{p}-{r}": p for p in ("probe", "anchor", "alpha") for r in ("static", "updated")},
+}
+
+
+def uses_static_return(mode):
+    return mode == "static" or mode.endswith("-static")
+
+
+def token_positions(mode, ca, atoms, records):
+    if mode not in PLACEMENTS:
+        raise ValueError("unknown model")
+    count = max(24, round(0.425 * len(ca)))
+    placement = PLACEMENTS[mode]
+    if placement == "outward":
+        return outward_probe(ca, count)
+    if placement == "alpha":
+        return ca[np.linspace(0, len(ca) - 1, count).round().astype(int)]
+    if placement == "probe":
+        from placements import probe
+
+        return probe(atoms, count, [row[76:78].strip().upper() for row in records])
+    q = points(atoms, count, np.eye(3), True)
+    if placement == "anchor":
+        from placements import wall_anchor
+
+        return wall_anchor(atoms, q)
+    return q
+
+
 def outward_probe(ca, n):
     """Generate the comparison points. These need not lie on a solvent surface."""
     base = ca[np.linspace(0, len(ca) - 1, n).round().astype(int)]
     ds, ids = cKDTree(ca).query(base, k=24)
     w = np.exp(-((ds / 7.0) ** 2))
     vec = (w[..., None] * (base[:, None] - ca[ids])).sum(1)
-    return (
-        base + 4.5 * vec / np.linalg.norm(vec, axis=1, keepdims=True).clip(0.001)
-    ).astype("f")
+    return (base + 4.5 * vec / np.linalg.norm(vec, axis=1, keepdims=True).clip(0.001)).astype(
+        "f"
+    )
 
 
 def points(x, n, Mrot, stable):
@@ -40,9 +75,7 @@ def points(x, n, Mrot, stable):
         keep = (rr > 2.65) & (rr < 6.35)
     q = p[keep]
     if len(q) < 10:
-        raise ValueError(
-            "Too few candidate points. Check atom coverage and coordinate units."
-        )
+        raise ValueError("Too few candidate points. Check atom coverage and coordinate units.")
     d, i = cKDTree(x).query(q, k=36)
     priority = -np.linalg.norm(
         ((x[i] - q[:, None]) / d[:, :, None]).mean(1), axis=1
@@ -83,7 +116,7 @@ def select(q, h):
     return np.array(P)
 
 
-def wall(q, x, t, ds):
+def wall(q, x, t, ds, *, with_indices=False):
     """Build 36 local features per point from 24 neighboring heavy atoms."""
     d, i = cKDTree(x).query(q, k=24)
     normal = (q[:, None] - x[i]) / d.clip(0.01)[:, :, None]
@@ -92,9 +125,7 @@ def wall(q, x, t, ds):
     for u in [3.5, 5.5]:
         w = np.exp(-np.square(d / u))
         feat.extend([w.sum(1), np.linalg.norm((w[:, :, None] * normal).sum(1), axis=1)])
-        feat.extend(
-            np.linalg.eigvalsh(np.einsum("ijk,ijl,ij->ikl", normal, normal, w)).T
-        )
+        feat.extend(np.linalg.eigvalsh(np.einsum("ijk,ijl,ij->ikl", normal, normal, w)).T)
     for typ in [0, 1, 2, 3, 14, 15, 16]:
         mask = t[i] == typ
         feat.extend(
@@ -104,12 +135,12 @@ def wall(q, x, t, ds):
                 (mask * np.exp(-(((d - 2.9) / 0.6) ** 2)) * dot.clip(0)).sum(1),
             ]
         )
-    return np.stack(feat, 1).astype("f")
+    features = np.stack(feat, 1).astype("f")
+    return (features, i) if with_indices else features
 
 
-def featurize(raw, mode="updated", experimental=False):
+def featurize(raw, mode="updated", experimental=False, *, inspect_wall=False):
     """Read coordinates, derive geometric features, and build directed edges."""
-    stable = True
     records = raw.splitlines()
     if sum(l.startswith("MODEL ") for l in records) > 1:
         raise ValueError("one model per file required")
@@ -157,9 +188,9 @@ def featurize(raw, mode="updated", experimental=False):
         or atomids.max() != n
     ):
         raise ValueError("expected contiguous residue numbers 1..N")
-    if len(lines) > 32 * n or len(
-        {(i, l[12:16]) for i, l in zip(atomids, lines)}
-    ) != len(lines):
+    if len(lines) > 32 * n or len({(i, l[12:16]) for i, l in zip(atomids, lines)}) != len(
+        lines
+    ):
         raise ValueError(
             "Duplicate atoms or excessive atom count. Select a single alternate conformer."
         )
@@ -189,12 +220,7 @@ def featurize(raw, mode="updated", experimental=False):
         pl[near].mean(1),
         hyd[near].mean(1),
     ]
-    count = max(24, round(0.425 * n))
-    q = (
-        outward_probe(ca, count)
-        if mode == "outward"
-        else points(x, count, np.eye(3), stable)
-    )
+    q = token_positions(mode, ca, x, lines)
     b = xt.query_pairs(1.9, output_type="ndarray")
     dirs = np.zeros_like(x)
     for i, j in [b.T, b[:, ::-1].T]:
@@ -206,11 +232,16 @@ def featurize(raw, mode="updated", experimental=False):
     side = np.full((n, 10), 30.0)
     np.minimum.at(side, atomids, np.linalg.norm(v[top[atomids]] - x[:, None], axis=2))
     idx = tree.query(v, k=16)[1]
-    z = wall(q, x, t, dirs)
+    z, wall_ids = wall(q, x, t, dirs, with_indices=True)
 
-    d = SimpleNamespace(
-        x=ca, q=q, j=top, I=idx, side=side.astype("f"), nb=near[:, 1:11]
-    )
+    d = SimpleNamespace(x=ca, q=q, j=top, I=idx, side=side.astype("f"), nb=near[:, 1:11])
+    d.placement = PLACEMENTS[mode]
+    if inspect_wall:
+        d.wall_indices = wall_ids
+        d.atom_xyz = x
+        d.atom_residue = atomids
+        d.atom_names = [line[12:16].strip() for line in lines]
+        d.elements = [line[76:78].strip() or "?" for line in lines]
     d.dx = d.x[d.nb] - d.x[:, None]
     d.rq = d.q[d.j] - d.x[:, None]
     d.qr = d.x[d.I] - d.q[:, None]
@@ -221,7 +252,6 @@ def featurize(raw, mode="updated", experimental=False):
 
 def forward(state, d, static=False):
     """One fit. Attention passes from residues to tokens and back to residues."""
-    """NumPy implementation of the trained joint attention network."""
 
     def linear(k, x):
         return x @ state[k + ".weight"].T + state[k + ".bias"]
@@ -251,8 +281,7 @@ def forward(state, d, static=False):
         )
         a = mlp(k + ".phi", inp)
         p = (
-            softmax(a[:, :, :4], axis=1)[..., None]
-            * a[:, :, 4:].reshape(*a.shape[:2], 4, 8)
+            softmax(a[:, :, :4], axis=1)[..., None] * a[:, :, 4:].reshape(*a.shape[:2], 4, 8)
         ).reshape(*a.shape[:2], 32)
         v = (dx / dist.clip(0.01)).swapaxes(1, 2) @ p
         return np.column_stack([p.sum(1), np.linalg.norm(v, axis=1)]), v[:, :, :8]
@@ -283,11 +312,14 @@ def forward(state, d, static=False):
 class Predictor:
     """Apply four frozen fits with their matching normalization statistics."""
 
-    def __init__(self, mode="updated"):
-        if mode not in ["updated", "static", "outward"]:
+    def __init__(self, mode="updated", weights_dir=None):
+        if mode not in PLACEMENTS:
             raise ValueError("unknown model")
         self.mode = mode
-        path = Path(__file__).parent / "weights" / (mode + ".npz")
+        directory = (
+            Path(__file__).parent / "weights" if weights_dir is None else Path(weights_dir)
+        )
+        path = directory / (mode + ".npz")
         with np.load(path, allow_pickle=False) as state:
             self.stats = {k: state[k] for k in ("Zmu", "Zsd", "Cmu", "Csd")}
             self.nets = [
@@ -298,43 +330,50 @@ class Predictor:
     def predict(self, raw, experimental=False):
         """Return sequence, raw contact logits, ranked centers, and initial positions."""
         d, seq = featurize(raw, self.mode, experimental)
+        score, centers = self.predict_graph(d)
+        return seq, score, centers, d.q
+
+    def predict_graph(self, graph):
+        """Score a prepared graph without mutating it. Static and updated share geometry."""
+        placement = PLACEMENTS[self.mode]
+        if graph.placement != placement:
+            raise ValueError("Graph and model use different token placements.")
+        # Only normalized C and Z are local to this fit. The graph arrays are read-only here.
+        d = SimpleNamespace(**vars(graph))
         for key, arr in [("Z", d.z), ("C", d.cf)]:
             setattr(
                 d,
                 key,
-                (
-                    (arr - self.stats[key + "mu"]) / self.stats[key + "sd"].clip(0.005)
-                ).clip(-5, 5),
+                ((arr - self.stats[key + "mu"]) / self.stats[key + "sd"].clip(0.005)).clip(
+                    -5, 5
+                ),
             )
-        Y, H = zip(*[forward(model, d, self.mode == "static") for model in self.nets])
+        Y, H = zip(*[forward(model, d, uses_static_return(self.mode)) for model in self.nets])
         score = np.mean(Y, 0)
         h = np.mean(H, 0)
         if not np.isfinite(h).all() or not np.isfinite(score).all():
             raise ValueError("nonfinite output")
-        return seq, score, select(d.q, h), d.q
+        return score, select(d.q, h)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("pdb", type=Path, help="one contiguous chain, residue numbers 1..N")
-    p.add_argument(
-        "--out", type=Path, required=True, help="new directory for CSV files"
-    )
-    p.add_argument(
-        "--model", choices=("updated", "static", "outward"), default="updated"
-    )
+    p.add_argument("--out", type=Path, required=True, help="new directory for CSV files")
+    p.add_argument("--model", choices=tuple(PLACEMENTS), default="updated")
     p.add_argument(
         "--experimental",
         action="store_true",
         help="replace experimental B factors with constant confidence 90",
     )
+    p.add_argument(
+        "--weights-dir", type=Path, help="directory of locally fitted model archives"
+    )
     args = p.parse_args()
-    model = Predictor(args.model)
+    model = Predictor(args.model, args.weights_dir)
     start = time.perf_counter()
     try:
-        seq, s, c, q = model.predict(
-            args.pdb.read_text(), experimental=args.experimental
-        )
+        seq, s, c, q = model.predict(args.pdb.read_text(), experimental=args.experimental)
     except (ValueError, OSError, RuntimeError) as exc:
         p.error(str(exc).splitlines()[0])
     args.out.mkdir(exist_ok=False, parents=True)

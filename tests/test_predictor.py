@@ -92,9 +92,7 @@ class Reference(unittest.TestCase):
                 for block, pos in [(batch_items, 1), (batch_items[::-1], 0)]:
                     value = net.forward(block)[pos]
                     for i in [1, 2, 3]:
-                        np.testing.assert_allclose(
-                            value[i], ref[i], rtol=0, atol=0.0001
-                        )
+                        np.testing.assert_allclose(value[i], ref[i], rtol=0, atol=0.0001)
 
 
 class Interface(unittest.TestCase):
@@ -122,6 +120,39 @@ class Interface(unittest.TestCase):
         self.assertEqual(result, self.post("/demo", b""))
         self.assertEqual(np.argmax(result["logits"]) + 1, 78)
         self.assertEqual(len(result["xyz"]), 322)
+
+    def test_import_predicts_only_the_selected_chain(self):
+        rows = [l for l in RAW.splitlines() if l.startswith("ATOM  ")]
+        chain = "\n".join(l[:21] + "C" + f"{int(l[22:26])+40:4d}" + l[26:] for l in rows)
+        payload = ("\n".join(rows) + "\n" + chain).encode()
+        self.assertEqual(self.post("/import", payload), {"choices": {"A": 322, "C": 322}})
+        predicted = self.post("/import", payload, **{"X-Chain": "C"})
+        self.assertEqual(predicted.pop("chain"), "C")
+        self.assertEqual(predicted.pop("numbers"), list(map(str, range(41, 363))))
+        self.assertEqual(predicted, self.post("/demo", b""))
+        with self.assertRaises(HTTPError) as exc:
+            self.post("/import", payload, **{"X-Chain": "Z"})
+        self.assertEqual(exc.exception.code, 422)
+
+    def test_comparison_reuses_exact_geometry(self):
+        reply = self.post("/demo", b"")
+        graph, sequence = voidseek.featurize(RAW, inspect_wall=True)
+        self.assertEqual(reply["sequence"], sequence)
+        np.testing.assert_array_equal(reply["incoming"], graph.I)
+        np.testing.assert_array_equal(reply["outgoing"], graph.j)
+        self.assertFalse(hasattr(graph, "Z"))
+        for mode, field in [("updated", "logits"), ("static", "static")]:
+            net = voidseek.Predictor(mode)
+            np.testing.assert_allclose(net.predict(RAW)[1], reply[field], atol=1e-6)
+            np.testing.assert_allclose(net.predict_graph(graph)[0], reply[field], atol=1e-6)
+        self.assertFalse(hasattr(graph, "Z"))
+        with self.assertRaisesRegex(ValueError, "placements"):
+            voidseek.Predictor("outward").predict_graph(graph)
+        xyz = np.asarray(reply["atoms"]["xyz"])
+        for token, neighbors in zip(reply["tokens"], reply["wall"]):
+            self.assertEqual(len(set(neighbors)), 24)
+            distances = np.linalg.norm(xyz - token, axis=1)
+            np.testing.assert_allclose(distances[neighbors], np.sort(distances)[:24], atol=1e-5)
 
     def test_malformed_and_cross_origin_rejected(self):
         for text, headers, code in [

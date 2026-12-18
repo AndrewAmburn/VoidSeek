@@ -5,6 +5,6 @@ authors:
   - family-names: Amburn
     given-names: Jason Andrew
 repository-code: "https://github.com/AndrewAmburn/VoidSeek"
-version: 0.1.0
+version: 0.2.0
 license: MIT
 type: software

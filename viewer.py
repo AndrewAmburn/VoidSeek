@@ -18,7 +18,8 @@ if __name__ == "__main__":
     ):
         os.environ[var] = "1"
 
-from voidseek import Predictor
+from prepare import chains, prepare
+from voidseek import Predictor, featurize
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
@@ -29,22 +30,27 @@ ASSETS = {
 LIMIT = 5 * 1024 * 1024
 
 
-def analyze(net, raw, experimental):
-    """Make the CA positions and residue indexes match the inference filter."""
-    seq, s, c, q = net.predict(raw, experimental=experimental)
-    ca = [
-        [float(line[j : j + 8]) for j in (30, 38, 46)]
-        for line in raw.splitlines()
-        if line.startswith("ATOM  ")
-        and line[12:16].strip() == "CA"
-        and line[16] in " A1"
-        and line[76:78].strip() not in ("D", "H")
-        and float(line[54:60]) >= 0.5
-    ]
-    if len(ca) != len(seq):
-        raise ValueError("Could not map all alpha carbons to protein positions")
+def analyze(net, control, raw, experimental):
+    """Compute two trained readouts on the same geometry, showing true graph indices."""
+    graph, seq = featurize(raw, experimental=experimental, inspect_wall=True)
+    logits, centers = net.predict_graph(graph)
+    baseline, _ = control.predict_graph(graph)
     return dict(
-        sequence=seq, xyz=ca, logits=s.tolist(), tokens=q.tolist(), centers=c.tolist()
+        sequence=seq,
+        xyz=graph.x.tolist(),
+        logits=logits.tolist(),
+        static=baseline.tolist(),
+        tokens=graph.q.tolist(),
+        centers=centers.tolist(),
+        incoming=graph.I.tolist(),
+        outgoing=graph.j.tolist(),
+        wall=graph.wall_indices.tolist(),
+        atoms=dict(
+            xyz=graph.atom_xyz.tolist(),
+            residue=graph.atom_residue.tolist(),
+            name=graph.atom_names,
+            element=graph.elements,
+        ),
     )
 
 
@@ -81,9 +87,7 @@ class Viewer(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.trusted():
-            return self.send(
-                403, {"error": "Use the local address shown in your terminal."}
-            )
+            return self.send(403, {"error": "Use the local address shown in your terminal."})
         path = urlsplit(self.path).path
         if path not in ASSETS:
             return self.send(404, {"error": "Not found"})
@@ -93,7 +97,7 @@ class Viewer(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.trusted() or self.headers.get("X-VoidSeek") != "local":
             return self.send(403, {"error": "Only local requests are allowed."})
-        if self.path not in ("/predict", "/demo"):
+        if self.path not in ("/predict", "/demo", "/import"):
             return self.send(404, {"error": "Unknown analysis"})
         try:
             length = int(self.headers.get("Content-Length", "-1"))
@@ -106,16 +110,24 @@ class Viewer(BaseHTTPRequestHandler):
                 raise ValueError("Incomplete upload")
             demo = self.path == "/demo"
             raw = (
-                (ROOT / "examples" / "Q7WY78.pdb").read_text()
-                if demo
-                else body.decode("utf-8")
+                (ROOT / "examples" / "Q7WY78.pdb").read_text() if demo else body.decode("utf-8")
             )
+            if self.path == "/import":
+                choices = chains(raw)
+                requested = self.headers.get("X-Chain")
+                if requested is None and len(choices) > 1:
+                    return self.send(200, {"choices": choices})
+                chain = prepare(raw, " " if requested == "_" else requested)
+                raw = chain.pdb
             with self.server.lock:
                 result = analyze(
                     self.server.predictor,
+                    self.server.control,
                     raw,
                     not demo and self.headers.get("X-Source") == "experimental",
                 )
+            if self.path == "/import":
+                result.update(chain=chain.name, numbers=chain.numbers)
         except (
             ValueError,
             RuntimeError,
@@ -136,6 +148,7 @@ def create_server(port):
     server = ThreadingHTTPServer(("127.0.0.1", port), Viewer)
     server.lock = threading.Lock()
     server.predictor = Predictor()
+    server.control = Predictor("static")
     return server
 
 

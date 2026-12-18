@@ -20,7 +20,7 @@ if __name__ == "__main__":
         os.environ[name] = "1"
 
 import numpy as np
-from voidseek import Predictor, featurize
+from voidseek import PLACEMENTS, Predictor, featurize
 
 _net = None
 
@@ -41,9 +41,7 @@ def stream(tasks, workers, prefetch):
     if workers == 1:
         yield from map(prepare, tasks)
         return
-    with ProcessPoolExecutor(
-        max_workers=workers, mp_context=get_context("spawn")
-    ) as pool:
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
         queue = deque()
         for task in tasks:
             queue.append(pool.submit(prepare, task))
@@ -82,9 +80,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("--out", required=True, type=Path)
-    p.add_argument(
-        "--model", choices=("updated", "static", "outward"), default="updated"
-    )
+    p.add_argument("--model", choices=tuple(PLACEMENTS), default="updated")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--device", choices=("cpu", "cuda", "torch-cpu"), default="cpu")
     p.add_argument("--batch-size", type=int, default=8)

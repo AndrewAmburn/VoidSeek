@@ -4,7 +4,7 @@
 
 ![Two views of the same section of TagT. Diamonds show positions sampled in the gaps on the left. Heavy atoms are shown on the right.](docs/negative-space.png)
 
-The release includes the four-fit structure-only ensemble, two matched controls, an interactive viewer, command-line inference, GPU batching, and the data and scripts to reconstruct the figures. **This is an inference and evaluation release.** It does not train new models.
+The release includes the four-fit structure-only ensemble, eight control ensembles, an interactive viewer, command-line inference, GPU batching, and the data and scripts to reconstruct the figures. A [PyTorch training guide](TRAINING.md) explains how to fit the compact networks on your own labels.
 
 ## Quick start
 
@@ -28,12 +28,24 @@ The viewer runs the same CPU ensemble on your machine. It binds to `127.0.0.1` o
 
 - Drag or use arrow keys to rotate. Scroll or use + and − to zoom. Reset restores the initial view.
 - Toggle the chain and tokens independently. Select a row or a point to locate it. Diamonds mark negative-space coordinates. Orange marks the 32 highest-ranked residues. Purple rings mark model proposals.
+- Click **Trace Figure 1** in the TagT example. The graph links Val160 to token 56 and that token to Ile272. Follow a connection by selecting a name. With any residue or token selected, **Neighbors** lists both directions. The two neighbor lists can differ.
+- Choose **Tokens**, pick a position, then **Inspect wall**. Rotate the 24 nearest heavy atoms. Select an atom to see its identity and distance from the token. The rings in **Both** mark the 16 residue neighbors. Neighbors describe the input graph, not a causal explanation.
+- Under **Contacts**, enable **Compare ranks** to see how each residue moves between separately trained static and updated models at the same token coordinates. Positive values indicate a move toward rank 1. For example, Leu235 moves from rank 7 to rank 2 in TagT.
 - The **CSV** button downloads the active list. Contact logits are scores for ranking within the chain, not calibrated probabilities.
 - Files are processed in memory. No remote assets or cloud inference are used. Stop with Ctrl+C. For a headless session use `python viewer.py --no-browser --port 8710` and open the printed address locally. Do not expose this development server to a network.
 
 ## Prepare an input
 
-Use a single PDB-format model with one protein chain, standard heavy atoms, a Cα for every residue and contiguous residue numbers starting at 1. Use Å units, conventional fixed-width columns, occupancies, B factors and element symbols. Resolve alternate conformers, insertion codes and missing residues before use. Keep the map back to original author residue numbering. Convert mmCIF upstream. Multi-chain complexes are outside this interface. Renumbering through unresolved regions can make distant residues look sequential.
+The viewer can select one chain of a multichain PDB. A prediction always uses the selected chain alone. Read the original author numbers on the plot or in the `pdb_residue` column of the contact CSV. The `residue` column is the internal one-based index. Partner chains, HETATM records and waters are excluded. An interface pocket may therefore be incomplete.
+
+For the command line, use a single chain numbered 1 through N. To prepare chain B and write an index map, run
+
+```bash
+python prepare.py structure.pdb --chain B --out prepared
+python voidseek.py prepared/chain.pdb --experimental --out outputs/chainB
+```
+
+Use one model with standard heavy atoms, Å units, fixed-width columns, occupancies, B factors and element symbols. The importer preserves author numbering and insertion codes in `prepared/residues.csv`. It rejects a missing Cα or successive Cα distances outside 2.5–4.5 Å. Inspect unresolved loops and choose a single alternate conformation in advance. Convert mmCIF upstream. Do not renumber across missing segments.
 
 The reader retains ATOM records with blank, A or 1 alternate location and occupancy at least 0.5. Hydrogen and deuterium are removed by element field. HETATM records, including ligands, waters and metals, are ignored. For predicted inputs the B-factor column must encode pLDDT from 0 to 100. For experimental inputs add `--experimental` to use constant confidence 90. This convention does not estimate experimental uncertainty.
 
@@ -56,9 +68,12 @@ python voidseek.py examples/Q7WY78.pdb --model outward --out outputs/outward
 | --- | --- | --- |
 | `updated` (default) | Prioritized cavity points | Tokens updated with neighboring residue features |
 | `static` | Same positions | Initial wall features |
+| `probe-updated` and `probe-static` | Locally clear centers of 1.4 Å probes | Updated or initial |
+| `anchor-updated` and `anchor-static` | Nearest available wall atoms | Updated or initial |
+| `alpha-updated` and `alpha-static` | Cα atoms spaced along the sequence | Updated or initial |
 | `outward` | Offset probes | Updated probe features |
 
-The static model still updates tokens for the coordinate head. Offset probes can come close to protein atoms and do not represent a solvent-accessible surface. Each checkpoint bundles four fits and the matching frozen normalization statistics. The contextual model and external baselines appear in the results tables only. They require separate inputs, model weights and software.
+Each static model still updates tokens for the coordinate head. Offset probes can come close to protein atoms and do not represent a solvent-accessible surface. Each checkpoint bundles four fits and the matching frozen normalization statistics. The contextual model and external baselines appear in the results tables only. They require separate inputs, model weights and software.
 
 ## Scale to a directory
 
@@ -83,17 +98,19 @@ for path, (sequence, logits, centers, tokens) in predict_many(
 
 When using multiple processes in Python, call the iterator inside an `if __name__ == "__main__":` block.
 
-### Performance on 206 prepared chains
+### How many workers?
 
-| Configuration | Median process time | Chains per second |
-| --- | ---: | ---: |
-| VoidSeek, 1 CPU worker | 22.62 s | 9.11 |
-| VoidSeek, 6 CPU workers | 6.72 s | 30.65 |
-| VoidSeek, 6 builders and H100, batch 8 | 6.91 s | 29.83 |
-| P2Rank 2.5.1, 1 thread | 44.78 s | 4.60 |
-| P2Rank 2.5.1, 6 threads | 17.34 s | 11.88 |
+Start with CPU workers for small jobs. If a GPU is available, try batches of eight chains for larger runs. Each cell below is the median time in seconds over three fresh processes. Timing includes startup, reading prepared files, graph construction and output. The file formats differ between tools.
 
-Three fresh launches each on Xeon Platinum 8462Y+ hosts. Includes file I/O, graph construction and startup. P2Rank used AlphaFold mode without visualizations. Output formats differ. Timings describe the benchmark implementation before additional file validation. With PyTorch loaded and output writing excluded, H100 median elapsed time was 4.14 s. We repeated all configurations with the public parser checks enabled. Median times were 22.81 s on one CPU, 6.79 s with six workers and 6.97 s with six workers plus an H100. P2Rank took 44.21 and 16.85 s. The repeat confirmed every top-32 ranking across backends. CPU is a good first choice for small workloads. See [CPU timings](data/times38.csv), [GPU timings](data/cold38.csv) and [backend agreement](data/parity38.csv).
+| Configuration | 32 chains | 256 chains | 2,048 chains | Chains/s at 2,048 |
+| --- | ---: | ---: | ---: | ---: |
+| VoidSeek, 1 CPU worker | 5.14 | 41.51 | 334.16 | 6.13 |
+| P2Rank, 1 CPU thread | 12.59 | 80.23 | 617.47 | 3.32 |
+| VoidSeek, 6 CPU workers | 2.14 | 12.64 | 90.28 | 22.68 |
+| P2Rank, 6 CPU threads | 6.97 | 27.34 | 177.64 | 11.53 |
+| VoidSeek, 6 CPU workers + H100 | 4.41 | 10.77 | 60.45 | 33.88 |
+
+The jobs used Xeon Platinum 8462Y+ processors. P2Rank 2.5.1 ran in AlphaFold mode without visualizations. Nested subsets of training files were selected by accession hash. No labels were used. The separate CPU and GPU jobs selected the same top 32 residues on all 2,048 inputs. On Q08638 only, two residues tied on CPU and swapped ranks 31 and 32 on GPU. See [raw and summarized timings](DATA.md#scaling-and-device-checks) for details and benchmark commands.
 
 ## Architecture and evidence
 
@@ -103,16 +120,19 @@ The encoder samples Delaunay circumcenters near protein heavy atoms, scores thei
 
 On 273 original test proteins, giving each of 150 similarity groups equal weight, updating cavity tokens increased mean per-protein contact AP from **0.506 to 0.569**. At a fixed budget of 32 residues, mean contact recall rose from 62.8% to 68.7%. Center localization did not improve consistently. Contact labels are incomplete and AP depends on their prevalence. Use the rankings as hypotheses for inspection. They are not evidence of binding, specificity, affinity or a ligand pose.
 
+**Does the location matter?** With the same token budget and learning rule, moving cavity tokens to the nearest available protein atoms reduced AP to 0.496. An alternative way to sample the empty space, using the centers of locally unobstructed probes, gave 0.561. The same qualitative result held on two additional panels. See [the paired comparisons](data/geometry_summary45.csv) for uncertainty and the corresponding controls.
+
 ## Reproduction and checks
 
 ```bash
 python reproduce.py
+python analysis/check.py
 python -m unittest discover -s tests -v
 python -m pip install -r requirements-figures.txt
 python render_figures.py
 ```
 
-`reproduce.py` validates the data and weight hashes and reconstructs grouped estimates with the standard library. `render_figures.py` writes all six plots as SVG and PNG in `figures/`. The tests check rankings, logits, coordinate agreement, static versus updated positions, multiprocessing, malformed inputs and local upload handling. The PyTorch test is optional and runs automatically if Torch is installed. See [the data dictionary](DATA.md) for the evaluation units, resources and limitations.
+`reproduce.py` validates the data and weight hashes and reconstructs grouped estimates with the standard library. `analysis/check.py` reconstructs residue metrics and the paired intervals for the main controls. `render_figures.py` writes all seven plots as SVG and PNG in `figures/`. The tests check rankings, logits, coordinate agreement, static versus updated positions, multiprocessing, malformed inputs and local upload handling. Tests of the trainable and packed networks run automatically with PyTorch installed. For the figure environment used in this release, install `requirements-replay.txt` in a clean Python 3.12 environment. The optional [browser check](tests/explorer.py) runs the demonstration, neighborhood navigation, CSV export and file upload in Chromium CI. See [the data dictionary](DATA.md) for the evaluation units, resources and limitations.
 
 ## License and credit
 
